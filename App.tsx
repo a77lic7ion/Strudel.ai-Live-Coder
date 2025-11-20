@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Message, Sender, AppTab, AppSettings } from './types';
+import { Message, Sender, AppTab, AppSettings, AIProvider } from './types';
 import { DEFAULT_CODE } from './constants';
 import PromptInput from './components/PromptInput';
 import CodeEditor from './components/CodeEditor';
 import SettingsModal from './components/SettingsModal';
-import { generateStrudelCode } from './services/geminiService';
+import { generateStrudelCode, DEFAULT_OLLAMA_URL } from './services/geminiService';
 import { initStrudel, playCode, stopAudio } from './services/strudelService';
 
 const App: React.FC = () => {
@@ -16,28 +16,35 @@ const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   
+  // Initial settings with safe defaults
   const [settings, setSettings] = useState<AppSettings>({
-    apiBaseUrl: '',
-    autoPlay: false // Default to false to avoid "Qn undefined" crashes on load if engine not ready
+    provider: AIProvider.GEMINI,
+    apiKey: process.env.API_KEY || '', // Use env var as default if available
+    apiBaseUrl: '', // Default for Ollama handled in service if empty
+    model: 'gemini-2.5-flash',
+    autoPlay: false 
   });
   
   const chatContainerRef = useRef<HTMLDivElement>(null);
 
   // Initialize Strudel environment lazily
   useEffect(() => {
-    // We wrap this in a timeout to ensure the window is fully loaded 
-    // before Strudel tries to attach to any global contexts
     const timer = setTimeout(() => {
         initStrudel();
     }, 1000);
     
-    // Initial welcome message
     setMessages([{
       id: 'welcome',
       text: "Hi! I'm your AI music assistant. Tell me what you want to hear, and I'll write the Strudel code for it.",
       sender: Sender.AI,
       timestamp: Date.now()
     }]);
+    
+    // Check if API key is missing on load to prompt user
+    if (!settings.apiKey && settings.provider === AIProvider.GEMINI) {
+        // Small delay to not jar the user immediately
+        setTimeout(() => setIsSettingsOpen(true), 500);
+    }
     
     return () => clearTimeout(timer);
   }, []);
@@ -50,7 +57,13 @@ const App: React.FC = () => {
   }, [messages, activeTab]);
 
   const handleSendMessage = async (text: string) => {
-    // 1. Add user message
+    // Validation before sending
+    if (settings.provider === AIProvider.GEMINI && !settings.apiKey) {
+        setError("Please enter your Gemini API Key in Settings.");
+        setIsSettingsOpen(true);
+        return;
+    }
+
     const userMsg: Message = {
       id: Date.now().toString(),
       text,
@@ -62,10 +75,9 @@ const App: React.FC = () => {
     setError(null);
 
     try {
-      // 2. Call Gemini
-      const newCode = await generateStrudelCode(messages, text);
+      // Pass current settings to generation service
+      const newCode = await generateStrudelCode(messages, text, settings);
       
-      // 3. Add AI response
       const aiMsg: Message = {
         id: (Date.now() + 1).toString(),
         text: "Here is a pattern based on your request. Check the Generated Code tab.",
@@ -75,11 +87,9 @@ const App: React.FC = () => {
       };
       setMessages(prev => [...prev, aiMsg]);
       
-      // 4. Update Editor and Play
       setCode(newCode);
-      setActiveTab(AppTab.CODE); // Switch to code view to show result
+      setActiveTab(AppTab.CODE); 
       
-      // 5. Attempt to auto-play if enabled
       if (settings.autoPlay) {
         handlePlay(newCode);
       }
@@ -150,9 +160,10 @@ const App: React.FC = () => {
         <div className="w-[100px] flex justify-end">
            <button 
              onClick={() => setIsSettingsOpen(true)}
-             className="p-2 text-gray-400 hover:text-white hover:bg-gray-800 rounded-lg transition-colors"
+             className="p-2 text-gray-400 hover:text-white hover:bg-gray-800 rounded-lg transition-colors flex items-center gap-2"
              title="Settings"
            >
+             {(!settings.apiKey && settings.provider === AIProvider.GEMINI) && <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>}
              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6">
                <path strokeLinecap="round" strokeLinejoin="round" d="M10.343 3.94c.09-.542.56-.94 1.11-.94h1.093c.55 0 1.02.398 1.11.94l.149.894c.07.424.384.764.78.93.398.164.855.142 1.205-.108l.737-.527a1.125 1.125 0 011.45.12l.773.774c.39.389.44 1.002.12 1.45l-.527.737c-.25.35-.272.806-.107 1.204.165.397.505.71.93.78l.893.15c.543.09.94.56.94 1.11v1.09c0 .55-.397 1.02-.94 1.11l-.893.149c-.425.07-.765.383-.93.78-.165.398-.143.854.107 1.204l.527.738c.32.447.269 1.06-.12 1.45l-.774.773a1.125 1.125 0 01-1.449.12l-.738-.527c-.35-.25-.806-.272-1.203-.107-.397.165-.71.505-.781.929l-.149.894c-.09.542-.56.94-1.11.94h-1.094c-.55 0-1.019-.398-1.11-.94l-.148-.894c-.071-.424-.384-.764-.781-.93-.398-.164-.854-.142-1.204.108l-.738.527c-.447.32-1.06.269-1.45-.12l-.773-.774a1.125 1.125 0 01-.12-1.45l.527-.737c.25-.35.273-.806.108-1.204-.165-.397-.505-.71-.93-.78l-.894-.15c-.542-.09-.94-.56-.94-1.11V11a1.125 1.125 0 01.94-1.11l.894-.149c.424-.07.765-.383.93-.78.165-.398.143-.854-.107-1.204l-.527-.738a1.125 1.125 0 01.12-1.45l.773-.773a1.125 1.125 0 011.45-.12l.737.527c.35.25.807.272 1.204.107.397-.165.71-.505.78-.929l.15-.894z" />
                <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -165,7 +176,7 @@ const App: React.FC = () => {
       <main className="flex-1 overflow-hidden relative flex flex-col">
         {/* Error Toast */}
         {error && (
-          <div className="absolute top-4 left-1/2 transform -translate-x-1/2 z-50 bg-red-500/10 border border-red-500/50 text-red-200 px-4 py-2 rounded-lg text-sm flex items-center gap-2 shadow-xl backdrop-blur-sm">
+          <div className="absolute top-4 left-1/2 transform -translate-x-1/2 z-50 bg-red-500/10 border border-red-500/50 text-red-200 px-4 py-2 rounded-lg text-sm flex items-center gap-2 shadow-xl backdrop-blur-sm transition-all animate-in fade-in slide-in-from-top-2">
              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5 text-red-500">
               <path fillRule="evenodd" d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zm0 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clipRule="evenodd" />
             </svg>

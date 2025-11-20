@@ -23,12 +23,15 @@ export interface StrudelState {
   error: string | null;
 }
 
-export interface GeminResponseConfig {
-  temperature?: number;
-  maxOutputTokens?: number;
+export enum AIProvider {
+  GEMINI = 'gemini',
+  OLLAMA = 'ollama'
 }
 
 export interface AppSettings {
-  apiBaseUrl: string;
+  provider: AIProvider;
+  apiKey: string;       // Specific to Gemini
+  apiBaseUrl: string;   // Specific to Ollama (or custom Gemini proxy)
+  model: string;        // Selected model identifier
   autoPlay: boolean;
 }
