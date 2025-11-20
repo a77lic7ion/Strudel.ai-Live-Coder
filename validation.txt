@@ -1,0 +1,70 @@
+Ultimate Validation Command: Comprehensive Agent Health Check
+This command runs the most comprehensive set of validations across the codebase, ensuring high code quality, architectural integrity, and, most critically, 100% confidence in all user-facing workflows.
+Goal: If this command passes, the agent is ready for production deployment.
+Prerequisites
+ * Environment: Must be run from the root of the repository.
+ * External Services: Mock or live credentials for critical integrations (GitHub, Slack, Database) must be available in the environment (e.g., via a .env.test file).
+ * Local Services: The essential local infrastructure services for the agent (e.g., Database, Agent API container) must be up and running (docker compose up -d). The subsequent commands will verify their health before running E2E tests.
+Phase 1: Linting and Static Analysis
+This phase ensures all code adheres to style guides, catches common bugs, and verifies against language best practices.
+| Component | Command | Description |
+|---|---|---|
+| Python Backend | ruff check . | Executes the fast Python linter for style and common errors. |
+| TypeScript/JS | npm run lint | Runs ESLint and Prettier checks across all frontend/backend JavaScript. |
+| Configuration | yamllint . | Validates all YAML files (configs, workflows, Docker files) for syntax errors. |
+| Security | bandit -r . | Scans Python code for common security vulnerabilities (e.g., hardcoded passwords). |
+Phase 2: Type Checking
+This phase confirms that all function signatures and data flow paths are correct, preventing runtime errors related to incorrect types.
+| Component | Command | Description |
+|---|---|---|
+| Python Backend | mypy . | Static type checks the entire Python application code. |
+| TypeScript/JS | tsc --noEmit | Compiles and type checks all TypeScript files without generating output, ensuring type integrity. |
+Phase 3: Code Style and Formatting Check
+This phase verifies that all code is consistently formatted, ensuring easy readability and maintainability. This is a check, not a fix.
+| Component | Command | Description |
+|---|---|---|
+| Python | black --check . | Checks all Python files against the Black formatter standard. |
+| All Files | prettier --check . | Checks all configuration, Markdown, and other supported files against the Prettier configuration. |
+Phase 4: Unit and Integration Testing
+Runs fast, isolated tests to confirm that individual components, functions, and database models behave as expected.
+| Component | Command | Description |
+|---|---|---|
+| Python Backend | pytest --cov=app --nomock | Executes all isolated unit tests for backend logic and services. |
+| Frontend/UI | npm run test:ui | Runs Jest/Vitest tests for React/Vue components (if a UI exists). |
+| Database Models | pytest tests/integration/db_tests.py | Confirms database models and initial migrations are valid against the test database schema. |
+Phase 5: End-to-End (E2E) Testing
+This is the Critical Phase. It tests complete, real-world user journeys by mimicking how the agent is actually used in production, interacting with its environment and external services.
+Scenario A: Full Code Remediation Workflow (GitHub Integration)
+Goal: Test the agent's ability to receive a webhook, interact with an external SCM, and complete a fix cycle.
+ * Setup: Create a temporary repository and inject an intentional bug into a test file.
+   ./scripts/e2e/setup_github_issue.sh
+ * Trigger: Send a simulated GitHub issue_comment webhook to the agent's /webhook endpoint with the command /agent fix bug: "Fix the syntax error in example.py"
+   ./scripts/e2e/trigger_webhook.sh
+ * Validation:
+   * Verify the agent cloned the repo locally (check temp file system).
+   * Verify the agent executed its analysis and code modification tools.
+   * Verify the agent created a new branch (agent-fix-123) and a correct commit (check GitHub API).
+   * Verify the agent opened a Pull Request linking to the original issue (check GitHub API).
+   * Verify the agent posted a comment on the original issue with the PR link (check GitHub API).
+ * Cleanup: Close the PR, delete the branch, and delete the temporary repo.
+   ./scripts/e2e/cleanup_github_issue.sh
+Scenario B: Live Command Execution and Data Retrieval (Internal Tooling)
+Goal: Test the agent's ability to process a simple command and interact with its internal database or toolset.
+ * Setup: Seed the internal database (Postgres/Redis) with test user data.
+   ./scripts/e2e/seed_db.sh
+ * Trigger: Send a command via the configured API adapter (e.g., Slack or Telegram) to the agent: /find_user email=test@example.com
+   ./scripts/e2e/trigger_slack_command.sh
+ * Validation:
+   * Verify the agent processed the command structure correctly.
+   * Verify the agent successfully executed the find_user database query.
+   * Verify the agent's response payload sent back to the API adapter is correctly formatted and contains the expected user data ("status": "active", "created_at": "...").
+Scenario C: Infrastructure/Deployment Operation
+Goal: Test the agent's capability to safely run external CLI tools for infrastructure management.
+ * Trigger: Send a command to the agent: /deploy service=staging-api version=v1.2.3
+   ./scripts/e2e/trigger_deployment.sh
+ * Validation:
+   * Verify the agent correctly executed the underlying Kubernetes/Docker CLI command (e.g., kubectl apply -f ... or docker service update ...).
+   * Verify the agent successfully polled the new service status (e.g., checks Ready status).
+   * Verify the agent's final message confirms the successful deployment or reports a structured error if the deployment failed.
+   
+return results and suggest fixes and or alternatives and solutions.

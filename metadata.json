@@ -1,0 +1,5 @@
+{
+  "name": "Strudel.ai Live Coder",
+  "description": "An AI-powered live coding environment for Strudel.js music generation, featuring a chat-based interface for iterative composition.",
+  "requestFramePermissions": []
+}
